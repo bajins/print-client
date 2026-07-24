@@ -264,13 +264,13 @@ func (c *CUPS) GetPrinters() ([]lib.Printer, error) {
 func (c *CUPS) responseToPrinters(response *C.ipp_t) []lib.Printer {
 	printers := make([]lib.Printer, 0, 1)
 
-	for a := response.attrs; a != nil; a = a.next {
-		if a.group_tag != C.IPP_TAG_PRINTER {
+	for a := C.getFirstAttribute(response); a != nil; a = C.getNextAttribute(response, a) {
+		if C.getAttributeGroupTag(a) != C.IPP_TAG_PRINTER {
 			continue
 		}
 
 		attributes := make([]*C.ipp_attribute_t, 0, C.int(len(c.printerAttributes)))
-		for ; a != nil && a.group_tag == C.IPP_TAG_PRINTER; a = a.next {
+		for ; a != nil && C.getAttributeGroupTag(a) == C.IPP_TAG_PRINTER; a = C.getNextAttribute(response, a) {
 			attributes = append(attributes, a)
 		}
 		mAttributes := attributesToMap(attributes)
@@ -622,11 +622,11 @@ func attributesToMap(attributes []*C.ipp_attribute_t) map[string][]string {
 	m := make(map[string][]string)
 
 	for _, a := range attributes {
-		key := C.GoString(a.name)
-		count := int(a.num_values)
+		key := C.GoString(C.getAttributeName(a))
+		count := int(C.getAttributeCount(a))
 		values := make([]string, count)
 
-		switch a.value_tag {
+		switch C.getAttributeValueTag(a) {
 		case C.IPP_TAG_NOVALUE, C.IPP_TAG_NOTSETTABLE:
 			// 无值即无内容。
 

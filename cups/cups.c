@@ -1,8 +1,9 @@
 // 文件名: cups.c
 // 描述: CUPS IPP 属性访问封装的实现，提供 C 字符串数组操作和 IPP 属性值访问函数。
-//       核心逻辑包括：字符串数组分配/设置/释放、IPP 结构体私有字段的间接访问（绕过 cgo 限制）、
-//       分辨率单位自动转换（cm→inch）、旧版 CUPS API 兼容。
+//       核心逻辑包括：字符串数组分配/设置/释放、IPP 结构体字段的间接访问（通过 CUPS 公开 API）、
+//       分辨率单位自动转换（cm→inch）。
 //       所有函数通过 CGo 被 Go 侧的 cups/core.go 和 cups/cups.go 调用。
+//       最低支持 CUPS 1.6（ippGet* 访问器引入版本），不再兼容 CUPS < 1.6。
 
 #include "cups.h"
 
@@ -47,14 +48,72 @@ void freeStringArrayAndStrings(char **stringArray, int size) {
     free(stringArray);
 }
 
+// ============================================================================
+// IPP 响应/属性访问函数
+// 统一使用 CUPS 公开访问器 API（ippGet* 系列，CUPS >= 1.6），
+// 不再使用直接字段访问（ipp_t/ipp_attribute_t 在 CUPS 2.x+ 为不透明类型）。
+// ============================================================================
+
 // getIPPRequestStatusCode 获取 IPP 请求的状态码。
-// 此字段对 cgo 不可见（原因不明），需通过此 C 函数间接访问。
 // 参数:
 //   - ipp: IPP 请求/响应结构体
 // 返回值: IPP 状态码
 ipp_status_t getIPPRequestStatusCode(ipp_t *ipp) {
-    return ipp->request.status.status_code;
+    return ippGetStatusCode(ipp);
 }
+
+// getFirstAttribute 获取 IPP 响应的第一个属性。
+// 参数:
+//   - ipp: IPP 请求/响应结构体
+// 返回值: 第一个属性指针，无属性时返回 NULL
+ipp_attribute_t *getFirstAttribute(ipp_t *ipp) {
+    return ippFirstAttribute(ipp);
+}
+
+// getNextAttribute 获取 IPP 响应中当前属性的后继属性。
+// ippNextAttribute 基于 ipp_t 内部迭代器状态推进，需先调用 getFirstAttribute 初始化。
+// 参数:
+//   - ipp: IPP 请求/响应结构体（用于迭代器状态）
+//   - attr: 当前 IPP 属性（未使用，保留接口兼容）
+// 返回值: 下一个属性指针，无后继时返回 NULL
+ipp_attribute_t *getNextAttribute(ipp_t *ipp, ipp_attribute_t *attr) {
+    (void)attr; // 消除未使用参数警告
+    return ippNextAttribute(ipp);
+}
+
+// getAttributeGroupTag 获取属性的组标签。
+// 参数:
+//   - attr: IPP 属性
+// 返回值: 属性组标签
+ipp_tag_t getAttributeGroupTag(ipp_attribute_t *attr) {
+    return ippGetGroupTag(attr);
+}
+
+// getAttributeName 获取属性的名称。
+// 参数:
+//   - attr: IPP 属性
+// 返回值: 属性名称字符串，无名称时返回 NULL
+const char *getAttributeName(ipp_attribute_t *attr) {
+    return ippGetName(attr);
+}
+
+// getAttributeCount 获取属性的值数量。
+// 参数:
+//   - attr: IPP 属性
+// 返回值: 值数量
+int getAttributeCount(ipp_attribute_t *attr) {
+    return ippGetCount(attr);
+}
+
+// getAttributeValueTag 获取属性的值类型标签。
+// 参数:
+//   - attr: IPP 属性
+// 返回值: 值类型标签
+ipp_tag_t getAttributeValueTag(ipp_attribute_t *attr) {
+    return ippGetValueTag(attr);
+}
+
+// --- IPP 属性值访问函数 ---
 
 // getAttributeDateValue 获取 IPP 属性的第 i 个日期值。
 // 参数:
@@ -62,7 +121,7 @@ ipp_status_t getIPPRequestStatusCode(ipp_t *ipp) {
 //   - i: 值索引
 // 返回值: 指向日期值的指针
 const ipp_uchar_t *getAttributeDateValue(ipp_attribute_t *attr, int i) {
-    return attr->values[i].date;
+    return ippGetDate(attr, i);
 }
 
 // getAttributeIntegerValue 获取 IPP 属性的第 i 个整数值。
@@ -71,7 +130,7 @@ const ipp_uchar_t *getAttributeDateValue(ipp_attribute_t *attr, int i) {
 //   - i: 值索引
 // 返回值: 整数值
 int getAttributeIntegerValue(ipp_attribute_t *attr, int i) {
-    return attr->values[i].integer;
+    return ippGetInteger(attr, i);
 }
 
 // getAttributeStringValue 获取 IPP 属性的第 i 个字符串值。
@@ -80,10 +139,11 @@ int getAttributeIntegerValue(ipp_attribute_t *attr, int i) {
 //   - i: 值索引
 // 返回值: 字符串值指针
 const char *getAttributeStringValue(ipp_attribute_t *attr, int i) {
-    return attr->values[i].string.text;
+    return ippGetString(attr, i, NULL);
 }
 
 // getAttributeValueRange 获取 IPP 属性的第 i 个范围值（下界和上界）。
+// ippGetRange 返回下界，上界通过输出参数 upper 返回。
 // 参数:
 //   - attr: IPP 属性
 //   - i: 值索引
@@ -91,12 +151,12 @@ const char *getAttributeStringValue(ipp_attribute_t *attr, int i) {
 //   - upper: 输出参数，范围上界
 void getAttributeValueRange(ipp_attribute_t *attr, int i, int *lower,
         int *upper) {
-    *lower = attr->values[i].range.lower;
-    *upper = attr->values[i].range.upper;
+    *lower = ippGetRange(attr, i, upper);
 }
 
 // getAttributeValueResolution 获取 IPP 属性的第 i 个分辨率值。
 // 返回值始终以"每英寸"为单位，若原始单位为"每厘米"则乘以 2.54 自动转换。
+// ippGetResolution 返回 X 分辨率，Y 分辨率和单位通过输出参数返回。
 // 参数:
 //   - attr: IPP 属性
 //   - i: 值索引
@@ -104,40 +164,11 @@ void getAttributeValueRange(ipp_attribute_t *attr, int i, int *lower,
 //   - yres: 输出参数，Y 方向分辨率（每英寸）
 void getAttributeValueResolution(ipp_attribute_t *attr, int i, int *xres,
         int *yres) {
-    if (IPP_RES_PER_CM == attr->values[i].resolution.units) {
+    ipp_res_t units;
+    *xres = ippGetResolution(attr, i, yres, &units);
+    if (IPP_RES_PER_CM == units) {
         // 单位为"每厘米"，转换为"每英寸"（1 英寸 = 2.54 厘米）
-        *xres = attr->values[i].resolution.xres * 2.54;
-        *yres = attr->values[i].resolution.yres * 2.54;
-    } else {
-        // 单位已经是"每英寸"，直接返回
-        *xres = attr->values[i].resolution.xres;
-        *yres = attr->values[i].resolution.yres;
+        *xres = *xres * 2.54;
+        *yres = *yres * 2.54;
     }
 }
-
-// CUPS 1.7 之前版本的兼容性实现
-#ifndef _CUPS_API_1_7
-// ippValidateAttributes 为旧版 CUPS 提供属性验证的桩函数。
-// 旧版 CUPS 没有此函数，始终返回 1（验证通过）以跳过属性校验。
-int ippValidateAttributes(ipp_t *ipp) {
-    return 1;
-}
-
-// httpConnect2 为旧版 CUPS 提供 httpConnect2 的兼容实现。
-// 忽略 addrlist 参数（客户端不使用），使用旧版 httpConnectEncrypt。
-// 旧版 CUPS 使用固定超时 30000 毫秒。
-// 参数:
-//   - host: 主机名
-//   - port: 端口号
-//   - addrlist: 地址列表（忽略）
-//   - family: 地址族
-//   - encryption: 加密模式
-//   - blocking: 是否阻塞
-//   - msec: 超时毫秒数（忽略）
-//   - cancel: 取消标志
-// 返回值: HTTP 连接句柄
-http_t *httpConnect2(const char *host, int port, http_addrlist_t *addrlist, int family,
-                     http_encryption_t encryption, int blocking, int msec, int *cancel) {
-    return httpConnectEncrypt(host, port, encryption);
-}
-#endif
