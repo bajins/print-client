@@ -11,6 +11,7 @@ package cups
 /*
 #cgo freebsd CFLAGS: -I/usr/local/include
 #cgo freebsd LDFLAGS: -L/usr/local/lib
+#cgo darwin CFLAGS: -Wno-deprecated-declarations
 #include "cups.h"
 */
 import "C"

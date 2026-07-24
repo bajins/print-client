@@ -58,33 +58,32 @@ var unixInitFlags = []cli.Flag{
 		Name:  "cups-job-full-username",
 		Usage: "是否在 CUPS 作业中使用完整用户名 (joe@example.com)",
 	},
+	// 以下三个 BoolFlag 默认值均为 false（cli.BoolFlag 无 Value 字段），
+	// 原代码使用 DefaultText 是 urfave/cli v2 的特性，v1 不支持，已移除。
 	&cli.BoolFlag{
-		Name:        "cups-ignore-raw-printers",
-		Usage:       "是否忽略 CUPS 原始打印机",
-		DefaultText: "1",
+		Name:  "cups-ignore-raw-printers",
+		Usage: "是否忽略 CUPS 原始打印机",
 	},
 	&cli.BoolFlag{
-		Name:        "cups-ignore-class-printers",
-		Usage:       "是否忽略 CUPS 类打印机",
-		DefaultText: "1",
+		Name:  "cups-ignore-class-printers",
+		Usage: "是否忽略 CUPS 类打印机",
 	},
 	&cli.BoolFlag{
-		Name:        "copy-printer-info-to-display-name",
-		Usage:       "是否将 CUPS 打印机的 printer-info 属性复制到打印机的 defaultDisplayName",
-		DefaultText: "1",
+		Name:  "copy-printer-info-to-display-name",
+		Usage: "是否将 CUPS 打印机的 printer-info 属性复制到打印机的 defaultDisplayName",
 	},
 }
 
 // unixCommands 定义 Unix 平台的 CLI 子命令（init 和 monitor）。
-var unixCommands = []*cli.Command{
-	&cli.Command{
+var unixCommands = []cli.Command{
+	cli.Command{
 		Name:    "init",
 		Aliases: []string{"i"},
 		Usage:   "创建配置文件",
 		Action:  initConfigFile,
 		Flags:   append(commonInitFlags, unixInitFlags...),
 	},
-	&cli.Command{
+	cli.Command{
 		Name:    "monitor",
 		Aliases: []string{"m"},
 		Usage:   "读取运行中客户端的统计信息",
