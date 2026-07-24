@@ -1,0 +1,17 @@
+{
+  "local_printing_enable": true,
+  "native_job_queue_size": 3,
+  "native_printer_poll_interval": "1m",
+  "prefix_job_id_to_job_title": true,
+  "display_name_prefix": "",
+  "printer_blacklist": [
+    "Fax",
+    "CutePDF Writer",
+    "Microsoft XPS Document Writer",
+    "Microsoft Print to PDF"
+  ],
+  "printer_whitelist": [],
+  "log_level": "DEBUG",
+  "local_port_low": 26000,
+  "local_port_high": 26999
+}

@@ -1,0 +1,177 @@
+# Go 构建与测试 CI
+# - push/PR：构建 + 测试，产物上传为 artifact
+# - tag（v*）：构建 + 测试，产物发布到 GitHub Release
+#
+# 产物结构：压缩包内含一层平台目录，再放二进制和依赖
+#   print-client-linux-x86_64.tar.gz
+#     └─ print-client-linux-x86_64/
+#         ├─ print-client
+#         └─ client-util
+#   print-client-windows-x86_64.zip
+#     └─ print-client-windows-x86_64/
+#         ├─ print-client.exe
+#         ├─ client-util.exe
+#         └─ *.dll
+
+name: Build & Test
+
+on:
+  push:
+    branches: [master, main]
+    tags: ["v*"]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  # Linux：CUPS/Avahi CGo 构建 + 测试 + 打包
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install native dependencies
+        run: sudo apt-get update && sudo apt-get install -y libcups2-dev libavahi-client-dev
+
+      - name: Build
+        run: |
+          mkdir -p bin
+          go build -o bin/print-client .
+          go build -o bin/client-util ./client-util
+
+      - name: Test
+        run: go test ./cdd ./lib ./privet ./log ./cups -v -count=1
+
+      - name: Pack artifact
+        run: |
+          ARCH=$(uname -m)
+          DIST_NAME="print-client-linux-${ARCH}"
+          mkdir -p "dist/${DIST_NAME}"
+          cp bin/print-client bin/client-util "dist/${DIST_NAME}/"
+          cd dist
+          tar czf "${DIST_NAME}.tar.gz" "$DIST_NAME"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: print-client-linux-${{ runner.arch }}
+          path: dist/print-client-linux-*.tar.gz
+
+  # macOS：CUPS/Bonjour CGo 构建 + 测试 + 打包
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build
+        run: |
+          mkdir -p bin
+          go build -o bin/print-client .
+          go build -o bin/client-util ./client-util
+
+      - name: Test
+        run: go test ./cdd ./lib ./privet ./log ./cups -v -count=1
+
+      - name: Pack artifact
+        run: |
+          ARCH=$(uname -m)
+          DIST_NAME="print-client-macos-${ARCH}"
+          mkdir -p "dist/${DIST_NAME}"
+          cp bin/print-client bin/client-util "dist/${DIST_NAME}/"
+          cd dist
+          tar czf "${DIST_NAME}.tar.gz" "$DIST_NAME"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: print-client-macos-${{ runner.arch }}
+          path: dist/print-client-macos-*.tar.gz
+
+  # Windows：WinSpool CGo 构建（需 MSYS2 MinGW-w64）+ 测试 + 打包
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          pacboy: >-
+            gcc:p
+            pkg-config:p
+            cairo:p
+            poppler:p
+            glib2:p
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build
+        env:
+          CGO_ENABLED: 1
+        run: |
+          mkdir -p bin
+          go build -o bin/print-client.exe .
+          go build -o bin/client-util.exe ./client-util
+
+      - name: Copy runtime DLLs
+        env:
+          CGO_ENABLED: 1
+        run: |
+          # 将 CGo 依赖的 MinGW DLL 复制到 bin/，使产物可独立运行
+          ldd bin/print-client.exe | grep "/mingw64/" | awk '{print $3}' | sort -u | while read -r dll; do
+            if [ -f "$dll" ]; then
+              cp -n "$dll" bin/
+              echo "copied: $(basename "$dll")"
+            fi
+          done
+
+      - name: Test
+        env:
+          CGO_ENABLED: 1
+        run: go test ./cdd ./lib ./privet ./log -v -count=1
+
+      - name: Pack artifact
+        shell: pwsh
+        run: |
+          $arch = "${{ runner.arch }}" -replace 'X64', 'x86_64' -replace 'ARM64', 'aarch64'
+          $distName = "print-client-windows-$arch"
+          New-Item -ItemType Directory -Force -Path "dist\$distName" | Out-Null
+          Copy-Item bin\* "dist\$distName\"
+          Compress-Archive -Path "dist\$distName" -DestinationPath "dist\${distName}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: print-client-windows-${{ runner.arch }}
+          path: dist/print-client-windows-*.zip
+
+  # 发布 Release：仅在 tag push 时触发，收集所有平台产物并发布
+  release:
+    needs: [build-linux, build-macos, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: List artifacts
+        run: ls -lh artifacts/
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/**/*
+          generate_release_notes: true

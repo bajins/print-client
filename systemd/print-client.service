@@ -1,0 +1,12 @@
+[Unit]
+Description=Print Client
+After=cups.service avahi-daemon.service network-online.target
+Wants=cups.service avahi-daemon.service network-online.target
+
+[Service]
+ExecStart=/opt/print-client/print-client --config-filename /opt/print-client/print-client.config.json
+Restart=on-failure
+User=print-client
+
+[Install]
+WantedBy=multi-user.target

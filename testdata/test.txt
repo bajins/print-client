@@ -1,0 +1,3 @@
+Hello Local Print Text Test
+Line 2: text/plain rendering
+Line 3: multi-format

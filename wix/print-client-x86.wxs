@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product
+      Id="*"
+      Name="Print Client for Windows"
+      Language="1033"
+      Version="$(env.CLIENT_VERSION)"
+      Manufacturer="Print Client"
+      UpgradeCode="15C3FD61-B03C-4C04-A56D-CD8424C99D7F">
+    <Package
+        InstallerVersion="200" Compressed="yes" InstallScope="perMachine" />
+
+    <MajorUpgrade
+        DowngradeErrorMessage=
+            "A newer version of [ProductName] is already installed."
+        Schedule="afterInstallExecute" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Variable used by WIX at build time to find the built files -->
+    <?if $(env.GOPATH) ?>
+      <WixVariable Id="SourceDir" Overridable="yes" Value="$(env.GOPATH)\bin"/>
+    <?else?>
+      <WixVariable Id="SourceDir" Overridable="yes" Value="C:\go32\bin"/>
+    <?endif?>
+    <!-- Variable used by WIX at build time to locate the dependency dlls -->
+    <WixVariable
+        Id="DependencyDir"
+        Overridable="yes"
+        Value="C:\msys32\mingw32\bin"/>
+
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="LICENSE.rtf" />
+    <UIRef Id="WixUI_InstallDir" />
+
+    <Feature
+        Id="client"
+        Title="Print Client for Windows"
+        Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+      <ComponentGroupRef Id="Dependencies" />
+      <ComponentRef Id="ConfigFile" />
+    </Feature>
+  </Product>
+
+  <Fragment>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFilesFolder">
+        <Directory Id="PrintClientFolder" Name="Print Client">
+          <Directory Id="INSTALLFOLDER" Name="Print Client" />
+        </Directory>
+      </Directory>
+      <Directory Id="TempFolder" />
+      <Directory Id="CommonAppDataFolder">
+        <Directory Id="PrintClientDataFolder" Name="Print Client">
+          <Directory Id="ClientDataFolder" Name="Print Client" />
+        </Directory>
+      </Directory>
+    </Directory>
+  </Fragment>
+
+  <Fragment>
+    <!-- Group of components that are our main application items -->
+    <ComponentGroup
+        Id="ProductComponents"
+        Directory="INSTALLFOLDER"
+        Source="!(wix.SourceDir)">
+      <Component Id="Client_exe">
+        <File Name="print-client.exe" KeyPath="yes" />
+      <ServiceInstall
+          Name="Print Client"
+          Description="Shares printers locally via Privet"
+          Start="auto"
+          Type="ownProcess"
+          ErrorControl="normal"
+          Vital="yes"
+          Arguments='--config-filename="[ClientDataFolder]print-client.config.json"'>
+        <ServiceDependency Id="Spooler" />
+        <ServiceDependency Id="Tcpip" />
+      </ServiceInstall>
+      <ServiceControl
+          Id="StopService"
+          Name="Print Client"
+          Remove="uninstall"
+          Stop="uninstall" />
+      </Component>
+      <Component Id="Client_exe_start" Guid="" KeyPath="yes">
+      <ServiceControl
+          Id="StartService"
+          Name="Print Client"
+          Start="install" />
+      <Condition>STARTSERVICE="YES"</Condition>
+      </Component>
+      <Component Id="Client_Util_exe">
+        <File Id="ClientUtil" Name="client-util.exe" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+    <Component Id="ConfigFile" Guid="19aa4f1c-3fd8-4fd6-abba-865d1e62ec42"
+        Directory="ClientDataFolder">
+      <CreateFolder />
+      <RemoveFolder Id="RemoveClientDataFolder" On="uninstall" />
+      <RemoveFolder Id="RemovePrintClientDataFolder" On="uninstall"
+          Directory="PrintClientDataFolder" />
+      <CopyFile
+          Id="ConfigFile"
+          Delete="yes"
+          DestinationDirectory="ClientDataFolder"
+          DestinationName="print-client.config.json"
+          SourceProperty="CONFIGFILEPATH" />
+      <RemoveFile
+          Id="ConfigFile"
+          Directory="ClientDataFolder"
+          Name="print-client.config.json"
+          On="uninstall" />
+    </Component>
+    <Property Id="CONFIGFILE" Secure="yes" />
+    <SetProperty
+        Id="CONFIGFILEPATH"
+        Action="SetConfigFileDefault"
+        After="LaunchConditions"
+        Sequence="first"
+        Value="[TempFolder]print-client.config.json">
+      NOT CONFIGFILE
+    </SetProperty>
+    <SetProperty
+        Id="CONFIGFILEPATH"
+        Action="SetConfigFileCustom"
+        After="LaunchConditions"
+        Sequence="first"
+        Value="[CONFIGFILE]">
+      CONFIGFILE
+    </SetProperty>
+  </Fragment>
+
+  <Fragment>
+    <InstallUISequence>
+      <ExecuteAction />
+      <Show Dialog="WelcomeDlg" Before="ManualInit" />
+      <Show Dialog="ProgressDlg" After="ManualInit" />
+      <Custom Action="ManualInit" Before="ExecuteAction">
+          NOT CONFIGFILE and NOT Installed and NOT WIX_UPGRADE_DETECTED and RUNINIT="YES"
+      </Custom>
+    </InstallUISequence>
+
+    <InstallExecuteSequence>
+      <RemoveFiles />
+    </InstallExecuteSequence>
+
+    <Property Id="INITPARAMS" Secure="yes" Hidden="yes" />
+    <Property Id="RUNINIT" Secure="yes" Value="YES" />
+    <Property Id="STARTSERVICE" Secure="yes" Value="YES" />
+
+    <CustomAction
+        Id="ManualInit"
+        BinaryKey="ClientUtil"
+        Execute="immediate"
+        Return="check"
+        ExeCommand="init [INITPARAMS]" />
+
+    <Binary
+        Id="ClientUtil"
+        SourceFile="!(wix.SourceDir)\client-util.exe" />
+  </Fragment>
+</Wix>
