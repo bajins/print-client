@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 
+	"github.com/adrg/xdg"
 	"github.com/urfave/cli"
 )
 
@@ -185,7 +186,7 @@ func getConfigFilename(context *cli.Context) (string, bool) {
 		return absCF, true
 	}
 
-	if xdgCF, err := xdg.Config.Find(cf); err == nil {
+	if xdgCF, err := xdg.SearchConfigFile(cf); err == nil {
 		// 文件存在于 XDG 目录中
 		return xdgCF, true
 	}

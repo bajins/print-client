@@ -120,6 +120,8 @@ jobs:
         env:
           CGO_ENABLED: 1
         run: |
+          # MSYS2 shell 不继承 setup-go 设置的 PATH，需手动追加 Go 安装路径
+          export PATH="$GOROOT/bin:$PATH"
           mkdir -p bin
           go build -o bin/print-client.exe .
           go build -o bin/client-util.exe ./client-util
