@@ -116,12 +116,19 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # setup-go 将 Go 路径写入 GITHUB_PATH（仅 PowerShell/CMD 继承），
+      # MSYS2 shell 不读取 GITHUB_PATH，需显式获取 Go 安装路径并传递。
+      - name: Resolve Go root for MSYS2
+        shell: pwsh
+        run: |
+          $goRoot = & go env GOROOT
+          "MSYS2_GOROOT=$goRoot" >> $env:GITHUB_ENV
+
       - name: Build
         env:
           CGO_ENABLED: 1
         run: |
-          # MSYS2 shell 不继承 setup-go 设置的 PATH，需手动追加 Go 安装路径
-          export PATH="$GOROOT/bin:$PATH"
+          export PATH="$MSYS2_GOROOT/bin:$PATH"
           mkdir -p bin
           go build -o bin/print-client.exe .
           go build -o bin/client-util.exe ./client-util
@@ -130,8 +137,7 @@ jobs:
         env:
           CGO_ENABLED: 1
         run: |
-          # MSYS2 shell 不继承 setup-go 设置的 PATH，需手动追加 Go 安装路径
-          export PATH="$GOROOT/bin:$PATH"
+          export PATH="$MSYS2_GOROOT/bin:$PATH"
           # 将 CGo 依赖的 MinGW DLL 复制到 bin/，使产物可独立运行
           ldd bin/print-client.exe | grep "/mingw64/" | awk '{print $3}' | sort -u | while read -r dll; do
             if [ -f "$dll" ]; then
@@ -144,8 +150,7 @@ jobs:
         env:
           CGO_ENABLED: 1
         run: |
-          # MSYS2 shell 不继承 setup-go 设置的 PATH，需手动追加 Go 安装路径
-          export PATH="$GOROOT/bin:$PATH"
+          export PATH="$MSYS2_GOROOT/bin:$PATH"
           go test ./cdd ./lib ./privet ./log -v -count=1
 
       - name: Pack artifact
